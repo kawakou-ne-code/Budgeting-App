@@ -1,0 +1,350 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Budgeting App | SONY Isahaya</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;700&display=swap');
+
+        :root {
+            --bg-color: #0F172A;
+            --card-bg: #1E293B;
+            --accent-primary: #3B82F6;
+            --text-main: #F8FAFC;
+            --text-dim: #94A3B8;
+            --border-color: #334155;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .glass-card {
+            background: rgba(30, 41, 59, 0.70);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+        }
+
+        .tab-active {
+            background: #3B82F6;
+            color: #FFFFFF;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.30);
+        }
+
+        #csvFile { display: none; }
+
+        .stat-value {
+            background: linear-gradient(135deg, #FFFFFF 0%, #94A3B8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            opacity: 0;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        #chart-container {
+            position: relative;
+            height: 220px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-20">
+
+    <!-- Header Section -->
+    <header class="max-w-md mx-auto px-6 pt-10 pb-6 flex items-end justify-between">
+        <div>
+            <h1 class="text-3xl font-bold tracking-tight text-white">Budgeting App</h1>
+            <p style="color: var(--text-dim);" class="text-[10px] font-bold uppercase tracking-[0.25em] mt-1 text-blue-500">Nagasaki TEC Edition</p>
+        </div>
+        <!-- Right Top Upload Button -->
+        <button onclick="document.getElementById('csvFile').click()" class="h-10 w-10 rounded-2xl glass-card flex items-center justify-center border-slate-700 transition-all active:scale-90 hover:bg-slate-800">
+            <i data-lucide="upload-cloud" class="text-blue-500 w-5 h-5"></i>
+        </button>
+    </header>
+
+    <main class="max-w-md mx-auto px-4 space-y-6">
+        
+        <input type="file" id="csvFile" accept=".csv">
+
+        <!-- Initial State: No Data -->
+        <section id="uploadSection" class="glass-card p-10 flex flex-col items-center justify-center space-y-4">
+            <div class="w-20 h-20 rounded-3xl bg-slate-800 flex items-center justify-center text-blue-500 mb-2">
+                <i data-lucide="plus" class="w-10 h-10"></i>
+            </div>
+            <h3 class="text-xl font-bold text-white text-center">No Data Imported</h3>
+            <p style="color: var(--text-dim);" class="text-xs text-center leading-relaxed">
+                右上のボタンから、PayPayの<br>CSVファイルを読み込んでください。
+            </p>
+        </section>
+
+        <!-- Dashboard State: Has Data -->
+        <div id="dashboard" class="hidden space-y-6">
+            
+            <!-- Summary Hero -->
+            <div class="glass-card p-8 relative overflow-hidden bg-gradient-to-br from-slate-800/80 to-slate-900/80">
+                <div id="dateRangeDisplay" class="mb-4 inline-block bg-blue-500/10 text-blue-400 border border-blue-500/20 px-3 py-1 rounded-full text-[10px] font-bold tracking-wider">
+                    ---
+                </div>
+                <p style="color: var(--text-dim);" class="text-sm font-medium mb-1">社内利用 合計支出</p>
+                <h2 id="totalAmount" class="stat-value text-5xl font-bold tracking-tighter">¥0</h2>
+            </div>
+
+            <!-- All-time Category Stats -->
+            <div class="grid grid-cols-2 gap-4">
+                <div class="glass-card p-6 border-l-4 border-l-orange-500/50">
+                    <div class="flex items-center space-x-3 mb-3">
+                        <div class="p-2 rounded-xl bg-orange-500/10 text-orange-400">
+                            <i data-lucide="coffee" class="w-4 h-4"></i>
+                        </div>
+                        <span style="color: var(--text-dim);" class="text-[10px] font-bold uppercase tracking-widest">食堂 合計</span>
+                    </div>
+                    <div id="persistentCafeTotal" class="text-2xl font-bold text-white">¥0</div>
+                </div>
+                <div class="glass-card p-6 border-l-4 border-l-blue-500/50">
+                    <div class="flex items-center space-x-3 mb-3">
+                        <div class="p-2 rounded-xl bg-blue-500/10 text-blue-400">
+                            <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+                        </div>
+                        <span style="color: var(--text-dim);" class="text-[10px] font-bold uppercase tracking-widest">コンビニ 合計</span>
+                    </div>
+                    <div id="persistentLawsonTotal" class="text-2xl font-bold text-white">¥0</div>
+                </div>
+            </div>
+
+            <!-- Tab Navigation -->
+            <div class="flex p-1.5 bg-slate-900/50 rounded-2xl border border-slate-800">
+                <button id="tabHistory" onclick="switchTab('history')" class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 tab-active">
+                    <i data-lucide="list" class="w-4 h-4"></i>
+                    <span>HISTORY</span>
+                </button>
+                <button id="tabAnalyze" onclick="switchTab('analyze')" class="flex-1 py-2.5 rounded-xl text-xs font-bold text-slate-400 transition-all flex items-center justify-center space-x-2">
+                    <i data-lucide="pie-chart" class="w-4 h-4"></i>
+                    <span>ANALYZE</span>
+                </button>
+            </div>
+
+            <!-- View: History -->
+            <div id="viewHistory" class="space-y-4">
+                <div class="flex items-center justify-between px-2">
+                    <h3 class="text-sm font-bold text-slate-300">Recent Activity</h3>
+                    <span id="recordCount" class="text-[10px] text-slate-500 font-bold bg-slate-800 px-2 py-1 rounded">0 RECORDS</span>
+                </div>
+                <div id="transactionList" class="space-y-3"></div>
+            </div>
+
+            <!-- View: Analyze -->
+            <div id="viewAnalyze" class="hidden space-y-6">
+                <div class="glass-card p-6">
+                    <h3 class="text-sm font-bold text-slate-300 mb-6 flex items-center">
+                        <i data-lucide="trending-up" class="w-4 h-4 mr-2 text-blue-500"></i>
+                        Monthly Trends
+                    </h3>
+                    <div id="chart-container">
+                        <canvas id="monthlyChart"></canvas>
+                    </div>
+                </div>
+                <div id="monthlyBreakdown" class="space-y-3"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        lucide.createIcons();
+        let chartInstance = null;
+        const STORAGE_KEY = 'sony_budget_app_data';
+
+        // Load data on start
+        window.onload = () => {
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            if (savedData) {
+                renderDashboard(JSON.parse(savedData));
+            }
+        };
+
+        // File Selection
+        document.getElementById('csvFile').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: (results) => {
+                    const processed = processCSV(results.data);
+                    // Save to local browser storage
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(processed));
+                    renderDashboard(processed);
+                }
+            });
+        });
+
+        function processCSV(data) {
+            const KW_CAFE = "ソニーセミコンダクタ長崎食堂";
+            const KW_LAWSON = "Ｓソニー長崎ＴＥＣ";
+            const KW_TECH = "ソニーナガサキテツク";
+            const records = [];
+
+            data.forEach(row => {
+                const dateStr = row['取引日'];
+                const merchant = row['取引先'] || "";
+                const amount = parseInt((row['出金金額（円）'] || "0").replace(/,/g, '')) || 0;
+                if (!dateStr || amount <= 0) return;
+
+                let cat = null;
+                if (merchant.includes(KW_CAFE)) cat = 'cafe';
+                else if (merchant.includes(KW_LAWSON)) cat = 'lawson';
+                else if (merchant.includes(KW_TECH)) cat = 'tech';
+
+                if (cat) {
+                    records.push({ date: dateStr, amount, merchant, cat });
+                }
+            });
+            return records;
+        }
+
+        function renderDashboard(records) {
+            if (!records || records.length === 0) return;
+
+            document.getElementById('uploadSection').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+
+            let total = 0, cafe = 0, lawson = 0;
+            const monthlyStats = {};
+            const dateObjects = [];
+
+            records.forEach(item => {
+                const d = new Date(item.date);
+                dateObjects.push(d);
+                const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                
+                total += item.amount;
+                if (item.cat === 'cafe') cafe += item.amount;
+                if (item.cat === 'lawson') lawson += item.amount;
+
+                if (!monthlyStats[monthKey]) monthlyStats[monthKey] = { cafe: 0, lawson: 0, total: 0 };
+                // Chart summarizes 'tech' as 'cafe' or just separate? Let's group tech/cafe for simplicity
+                const chartCat = (item.cat === 'tech') ? 'cafe' : item.cat;
+                monthlyStats[monthKey][chartCat] += item.amount;
+                monthlyStats[monthKey].total += item.amount;
+            });
+
+            // Summary UI
+            document.getElementById('totalAmount').innerText = `¥${total.toLocaleString()}`;
+            document.getElementById('persistentCafeTotal').innerText = `¥${cafe.toLocaleString()}`;
+            document.getElementById('persistentLawsonTotal').innerText = `¥${lawson.toLocaleString()}`;
+            document.getElementById('recordCount').innerText = `${records.length} RECORDS`;
+
+            if (dateObjects.length) {
+                const start = new Date(Math.min(...dateObjects));
+                const end = new Date(Math.max(...dateObjects));
+                const f = d => `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`;
+                document.getElementById('dateRangeDisplay').innerText = `${f(start)} — ${f(end)}`;
+            }
+
+            // Render History
+            const list = document.getElementById('transactionList');
+            list.innerHTML = '';
+            [...records].sort((a,b) => new Date(b.date) - new Date(a.date)).forEach((item, idx) => {
+                const div = document.createElement('div');
+                div.className = 'glass-card p-5 flex items-center justify-between fade-in';
+                div.style.animationDelay = `${idx * 0.01}s`;
+                const colors = { cafe: 'text-orange-400', lawson: 'text-blue-400', tech: 'text-emerald-400' };
+                const icons = { cafe: 'coffee', lawson: 'shopping-bag', tech: 'cpu' };
+                const name = item.merchant.includes('-') ? item.merchant.split('-')[1].trim() : item.merchant;
+                div.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <div class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center ${colors[item.cat]}">
+                            <i data-lucide="${icons[item.cat]}" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-bold">${name}</div>
+                            <div class="text-[10px] text-slate-500 font-bold tracking-wider">${item.date.split(' ')[0]}</div>
+                        </div>
+                    </div>
+                    <div class="text-sm font-bold text-white">-¥${item.amount.toLocaleString()}</div>
+                `;
+                list.appendChild(div);
+            });
+
+            // Render Chart
+            const months = Object.keys(monthlyStats).sort();
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(document.getElementById('monthlyChart').getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: months,
+                    datasets: [
+                        { label: '食堂', data: months.map(m => monthlyStats[m].cafe), backgroundColor: '#FB923C', borderRadius: 6 },
+                        { label: 'ローソン', data: months.map(m => monthlyStats[m].lawson), backgroundColor: '#3B82F6', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { stacked: true, grid: { display: false }, ticks: { color: '#94A3B8', font: { size: 10 } } },
+                        y: { stacked: true, grid: { color: '#334155' }, ticks: { color: '#94A3B8', font: { size: 10 } } }
+                    }
+                }
+            });
+
+            // Render Breakdown
+            const breakdown = document.getElementById('monthlyBreakdown');
+            breakdown.innerHTML = '';
+            [...months].reverse().forEach(m => {
+                const el = document.createElement('div');
+                el.className = 'glass-card p-6 space-y-3';
+                el.innerHTML = `
+                    <div class="flex justify-between border-b border-slate-800 pb-2">
+                        <span class="text-blue-400 font-bold font-mono">${m}</span>
+                        <span class="font-bold text-white">¥${monthlyStats[m].total.toLocaleString()}</span>
+                    </div>
+                    <div class="flex justify-between text-xs font-bold">
+                        <span class="text-slate-500 uppercase tracking-widest">食堂</span>
+                        <span class="text-orange-400">¥${monthlyStats[m].cafe.toLocaleString()}</span>
+                    </div>
+                    <div class="flex justify-between text-xs font-bold">
+                        <span class="text-slate-500 uppercase tracking-widest">コンビニ</span>
+                        <span class="text-blue-400">¥${monthlyStats[m].lawson.toLocaleString()}</span>
+                    </div>
+                `;
+                breakdown.appendChild(el);
+            });
+            lucide.createIcons();
+        }
+
+        window.switchTab = (tab) => {
+            const h = document.getElementById('viewHistory'), a = document.getElementById('viewAnalyze');
+            const th = document.getElementById('tabHistory'), ta = document.getElementById('tabAnalyze');
+            if (tab === 'history') {
+                h.classList.remove('hidden'); a.classList.add('hidden');
+                th.classList.add('tab-active'); ta.classList.remove('tab-active'); ta.classList.add('text-slate-400');
+            } else {
+                h.classList.add('hidden'); a.classList.remove('hidden');
+                ta.classList.add('tab-active'); th.classList.remove('tab-active'); th.classList.add('text-slate-400');
+                if (chartInstance) chartInstance.resize();
+            }
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
+
+```
